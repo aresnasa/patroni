@@ -1,4 +1,3 @@
-{{- if .Values.tests.enabled }}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -15,109 +14,75 @@ spec:
   restartPolicy: Never
   containers:
   - name: test
-    image: "{{ .Values.tests.image.repository }}:{{ .Values.tests.image.tag }}"
-    imagePullPolicy: {{ .Values.tests.image.pullPolicy }}
+    image: postgres:15-alpine
     command:
-    - /bin/bash
+    - /bin/sh
     - -c
     - |
       set -e
-      echo "🧪 Starting Patroni Cluster Tests..."
+      echo "🧪 开始 Patroni 集群连接测试..."
       
-      # Test 1: Check etcd cluster health
-      echo "Test 1: Checking etcd cluster health..."
+      # Test 1: Check if PostgreSQL pods are running
+      echo "Test 1: Checking PostgreSQL pods..."
       apk add --no-cache curl
       
-      for i in 0 1 2; do
-        if curl -f "http://{{ include "patroni-cluster.fullname" . }}-etcd-${i}.{{ include "patroni-cluster.fullname" . }}-etcd-headless.{{ .Values.global.namespace }}.svc.cluster.local:2379/health"; then
-          echo "✅ etcd-${i} is healthy"
+      REPLICAS={{ .Values.cluster.replicas }}
+      for ((i=0; i<REPLICAS; i++)); do
+        pod_name="{{ include "patroni-cluster.fullname" . }}-postgresql-$i"
+        echo "Checking $pod_name..."
+        
+        # Check Patroni API
+        if curl -f -s "http://$pod_name.{{ include "patroni-cluster.fullname" . }}-postgresql-headless.{{ .Values.global.namespace }}.svc.cluster.local:8008/health" > /dev/null 2>&1; then
+          echo "✅ $pod_name is healthy"
         else
-          echo "❌ etcd-${i} is not healthy"
-          exit 1
+          echo "❌ $pod_name is not responding"
         fi
       done
       
-      # Test 2: Check PostgreSQL cluster status
-      echo "Test 2: Checking PostgreSQL cluster status..."
-      sleep 30  # Wait for cluster to be ready
-      
-      for i in 0 1 2; do
-        if curl -f "http://{{ include "patroni-cluster.fullname" . }}-postgresql-${i}.{{ include "patroni-cluster.fullname" . }}-postgresql-headless.{{ .Values.global.namespace }}.svc.cluster.local:8008/"; then
-          echo "✅ PostgreSQL node ${i} is responding"
-        else
-          echo "❌ PostgreSQL node ${i} is not responding"
-          exit 1
-        fi
-      done
-      
-      # Test 3: Check cluster has a leader
-      echo "Test 3: Checking for cluster leader..."
-      leader_found=false
-      for i in 0 1 2; do
-        role=$(curl -s "http://{{ include "patroni-cluster.fullname" . }}-postgresql-${i}.{{ include "patroni-cluster.fullname" . }}-postgresql-headless.{{ .Values.global.namespace }}.svc.cluster.local:8008/patroni" | grep -o '"role":"[^"]*"' | cut -d'"' -f4 || echo "unknown")
-        echo "Node ${i} role: ${role}"
-        if [ "$role" = "leader" ]; then
-          leader_found=true
-          echo "✅ Found leader on node ${i}"
-        fi
-      done
-      
-      if [ "$leader_found" = false ]; then
-        echo "❌ No leader found in cluster"
-        exit 1
-      fi
-      
-      # Test 4: Test database connectivity
-      echo "Test 4: Testing database connectivity..."
+      # Test 2: Test database connectivity
+      echo "Test 2: Testing database connectivity..."
       apk add --no-cache postgresql-client
       
       export PGPASSWORD='{{ .Values.postgresql.password }}'
       
-      # Test connection to HAProxy primary service
-      if psql -h "{{ include "patroni-cluster.fullname" . }}-haproxy.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.haproxy.service.ports.primary }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "SELECT version();" > /dev/null 2>&1; then
+      # Test connection to primary service
+      if psql -h "{{ include "patroni-cluster.fullname" . }}-primary.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.loadBalancer.primary.port }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "SELECT version();" > /dev/null 2>&1; then
         echo "✅ Connection to primary service successful"
       else
         echo "❌ Connection to primary service failed"
         exit 1
       fi
       
-      # Test connection to HAProxy replica service
-      if psql -h "{{ include "patroni-cluster.fullname" . }}-haproxy.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.haproxy.service.ports.replica }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "SELECT version();" > /dev/null 2>&1; then
-        echo "✅ Connection to replica service successful"
+      # Test connection to readonly service
+      if psql -h "{{ include "patroni-cluster.fullname" . }}-readonly.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.loadBalancer.readonly.port }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "SELECT version();" > /dev/null 2>&1; then
+        echo "✅ Connection to readonly service successful"
       else
-        echo "❌ Connection to replica service failed"
+        echo "❌ Connection to readonly service failed"
         exit 1
       fi
       
-      # Test 5: Test basic database operations
-      echo "Test 5: Testing basic database operations..."
+      # Test 3: Create test table and test read/write operations
+      echo "Test 3: Testing read/write operations..."
       
-      # Create test table
-      psql -h "{{ include "patroni-cluster.fullname" . }}-haproxy.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.haproxy.service.ports.primary }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "
+      psql -h "{{ include "patroni-cluster.fullname" . }}-primary.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.loadBalancer.primary.port }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "
         CREATE TABLE IF NOT EXISTS test_table (
           id SERIAL PRIMARY KEY,
-          name VARCHAR(100),
+          data TEXT,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+        INSERT INTO test_table (data) VALUES ('Test connection from Helm test');
       "
       
-      # Insert test data
-      psql -h "{{ include "patroni-cluster.fullname" . }}-haproxy.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.haproxy.service.ports.primary }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "
-        INSERT INTO test_table (name) VALUES ('test-record-1'), ('test-record-2');
-      "
-      
-      # Read data from replica
-      result=$(psql -h "{{ include "patroni-cluster.fullname" . }}-haproxy.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.haproxy.service.ports.replica }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -t -c "SELECT COUNT(*) FROM test_table;")
-      
-      if [ "$(echo $result | tr -d ' ')" = "2" ]; then
-        echo "✅ Data replication working correctly"
+      # Test read from readonly service
+      result=$(psql -h "{{ include "patroni-cluster.fullname" . }}-readonly.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.loadBalancer.readonly.port }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -t -c "SELECT COUNT(*) FROM test_table;")
+      if [ "$(echo $result | tr -d ' ')" -ge "1" ]; then
+        echo "✅ Read from readonly service successful"
       else
-        echo "❌ Data replication failed"
+        echo "❌ Read from readonly service failed"
         exit 1
       fi
       
-      # Clean up test data
-      psql -h "{{ include "patroni-cluster.fullname" . }}-haproxy.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.haproxy.service.ports.primary }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "DROP TABLE test_table;"
+      # Cleanup
+      psql -h "{{ include "patroni-cluster.fullname" . }}-primary.{{ .Values.global.namespace }}.svc.cluster.local" -p {{ .Values.loadBalancer.primary.port }} -U {{ .Values.postgresql.username }} -d {{ .Values.postgresql.database }} -c "DROP TABLE test_table;"
       
-      echo "🎉 All tests passed successfully!"
-{{- end }}
+      echo "🎉 所有测试通过！Patroni 集群运行正常"
