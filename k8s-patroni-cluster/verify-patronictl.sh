@@ -36,21 +36,25 @@ fail() { echo "❌ $*" >&2; exit 1; }
 
 # 期望的 patronictl 子命令（与上游 patroni/ctl.py 注册保持一致）
 EXPECTED_SUBCOMMANDS=(
-  list
-  switchover
-  failover
-  reinit
-  restart
+  dsn
+  query
+  remove
   reload
+  restart
+  reinit
+  failover
+  switchover
+  list
+  topology
+  flush
   pause
   resume
-  query
-  show-config
   edit-config
-  flush
-  history
-  topology
+  show-config
   version
+  history
+  demote-cluster
+  promote-cluster
 )
 
 POD="$(kubectl -n "$NAMESPACE" get pods \
