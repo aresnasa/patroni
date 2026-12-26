@@ -9,10 +9,15 @@ namespace:
 
 # PostgreSQL Configuration
 postgresql:
-  version: "15"
+  version: "16"
+  # PostgreSQL 安装 bin 目录（Patroni 的 postgresql.bin_dir）。
+  # 自建 Patroni 镜像（ai-infra-matrix/patroni，源自上游 Patroni Dockerfile，
+  # PG_MAJOR=${postgresql.version}）的 PostgreSQL 二进制在
+  # /usr/lib/postgresql/<version>/bin；ongres/patroni 镜像则为 /usr/local/bin。
+  binDir: "/usr/lib/postgresql/16/bin"
   image:
     repository: postgres
-    tag: "15-alpine"
+    tag: "16-alpine"
     pullPolicy: IfNotPresent
   
   # Database configuration
@@ -24,10 +29,12 @@ postgresql:
   
   # Patroni configuration
   patroni:
-    version: "latest"
+    # 自建镜像（由 src/patroni-operator/build-and-push.sh 基于上游 Patroni 源码构建），
+    # 内含完整 patronictl；也可改回 ongres/patroni 等社区镜像。
+    version: "4.1.6"
     image:
-      repository: ongres/patroni
-      tag: "latest"
+      repository: ai-infra-matrix/patroni
+      tag: "v4.1.6"
       pullPolicy: IfNotPresent
     
     # Cluster settings

@@ -54,7 +54,7 @@ k8s-patroni-cluster/
 | 组件 | 版本 | 副本数 | 功能 |
 |------|------|--------|------|
 | **PostgreSQL** | 16-alpine | 3 | 主数据库服务 |
-| **Patroni** | 4.0.6 | 3 | 高可用管理 |
+| **Patroni** | 4.1.6 | 3 | 高可用管理 |
 | **etcd** | v3.5.15 | 3 | 分布式配置存储 |
 | **Load Balancer** | K8s Services | 3 | 原生负载均衡 |
 

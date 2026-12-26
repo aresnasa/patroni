@@ -3,7 +3,7 @@ name: patroni-cluster
 description: A Helm chart for Patroni PostgreSQL High Availability Cluster with etcd and HAProxy
 type: application
 version: 1.0.0
-appVersion: "4.0.6"
+appVersion: "4.1.6"
 home: https://github.com/patroni/patroni
 keywords:
   - postgresql

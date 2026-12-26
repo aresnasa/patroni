@@ -64,6 +64,11 @@ spec:
               fieldPath: status.podIP
         - name: PATRONI_CONFIGURATION
           value: /etc/patroni/patroni.yml
+        # patronictl 默认读 ~/.config/patroni/patronictl.yaml；这里显式指向同一份
+        # patroni.yml，保证 `kubectl exec ... -- patronictl list/reinit/switchover/...`
+        # 开箱即用（不依赖 `-c` 手动传配置）。
+        - name: PATRONICTL_CONFIG_FILE
+          value: /etc/patroni/patroni.yml
         
         # Kubernetes integration for Patroni
         - name: PATRONI_KUBERNETES_POD_IP

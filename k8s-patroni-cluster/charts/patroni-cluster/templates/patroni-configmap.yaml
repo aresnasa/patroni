@@ -63,7 +63,7 @@ data:
       listen: 0.0.0.0:5432
       connect_address: ${POD_IP}:5432
       data_dir: /var/lib/postgresql/data/pgdata
-      bin_dir: /usr/local/bin
+      bin_dir: {{ .Values.postgresql.binDir | default "/usr/lib/postgresql/16/bin" }}
       pgpass: /tmp/pgpass
       authentication:
         replication:

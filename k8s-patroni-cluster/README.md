@@ -19,7 +19,7 @@
 │  ┌─────────────┐    ┌─────────────┐    ┌─────────────┐         │
 │  │postgresql-0 │    │postgresql-1 │    │postgresql-2 │         │
 │  │ (PG 16 +    │◄──►│ (PG 16 +    │◄──►│ (PG 16 +    │         │
-│  │ Patroni 4.0.6)   │ Patroni 4.0.6)   │ Patroni 4.0.6)       │
+│  │ Patroni 4.1.6)   │ Patroni 4.1.6)   │ Patroni 4.1.6)       │
 │  └─────────────┘    └─────────────┘    └─────────────┘         │
 │           │                 │                 │                  │
 │           └─────────────────┼─────────────────┘                  │
@@ -80,7 +80,7 @@ chmod +x deploy.sh
 | 组件 | 版本 | 说明 |
 |------|------|------|
 | PostgreSQL | 16-alpine | 主数据库 |
-| Patroni | 4.0.6 | 高可用管理器 |
+| Patroni | 4.1.6 | 高可用管理器 |
 | etcd | 3.5.15 | 分布式协调服务 |
 | HAProxy | 3.0-alpine | 负载均衡器 |
 | Python | 3.11-alpine | 测试工具基础镜像 |
@@ -98,7 +98,7 @@ postgresql:
   
 # Patroni 配置
 patroni:
-  version: "4.0.6"
+  version: "4.1.6"
   scope: postgres-cluster
   ttl: 30
   
@@ -410,6 +410,35 @@ resources:
     cpu: 1
     memory: 2Gi
 ```
+
+
+## 🛠 patronictl（集群管理 CLI）
+
+Patroni 镜像内含完整的 `patronictl`。Patroni Pod 已设置
+`PATRONICTL_CONFIG_FILE=/etc/patroni/patroni.yml`，因此无需额外 `-c` 参数：
+
+```bash
+# 查看成员状态（Leader / Replica / TL / Lag）
+kubectl -n patroni-cluster exec patroni-cluster-postgresql-0 -c postgresql -- patronictl list
+
+# 主从切换 / 故障转移 / 副本重建 / 重启 / 暂停自动切换
+kubectl -n patroni-cluster exec patroni-cluster-postgresql-0 -c postgresql -- patronictl switchover --force
+kubectl -n patroni-cluster exec patroni-cluster-postgresql-0 -c postgresql -- patronictl failover
+kubectl -n patroni-cluster exec patroni-cluster-postgresql-0 -c postgresql -- patronictl reinit <cluster> <member> --force
+kubectl -n patroni-cluster exec patroni-cluster-postgresql-0 -c postgresql -- patronictl restart <cluster> <member> --force
+kubectl -n patroni-cluster exec patroni-cluster-postgresql-0 -c postgresql -- patronictl pause --wait
+kubectl -n patroni-cluster exec patroni-cluster-postgresql-0 -c postgresql -- patronictl resume --wait
+```
+
+完整性与可用性校验：
+
+```bash
+./verify-patronictl.sh -n patroni-cluster
+# 校验 patronictl 可执行 / 配置可读 / 子命令齐全 / list 能看到 Leader
+```
+
+> 版本对齐：本仓库基于上游 https://github.com/patroni/patroni v4.1.6，
+> 升级流程见 AI-Infra-Matrix 仓库 `scripts/sync-patroni.sh`（检查更新 / 回填 / 定期巡检）。
 
 ## 🤝 贡献指南
 
